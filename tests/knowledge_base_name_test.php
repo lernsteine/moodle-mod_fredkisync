@@ -47,7 +47,7 @@ final class knowledge_base_name_test extends \advanced_testcase {
      */
     public function test_build_long_name(): void {
         $this->resetAfterTest();
-        $course = $this->getDataGenerator()->create_course(['fullname' => str_repeat('Ä', 300)]);
+        $course = $this->getDataGenerator()->create_course(['fullname' => str_repeat('Ä', 200)]);
         $name = knowledge_base_name::build($course);
         $this->assertSame(knowledge_base_name::MAX_NAME_LENGTH, \core_text::strlen($name));
         $this->assertStringEndsWith(' ID-' . $course->id . '_sync', $name);
