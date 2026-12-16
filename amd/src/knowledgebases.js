@@ -147,6 +147,122 @@ export const init = (config) => {
         renderCards();
     };
 
+    const createPanel = document.getElementById('fredki-kb-create-panel');
+    const createButton = document.getElementById('fredki-kb-create');
+    const createStatus = document.getElementById('fredki-kb-create-status');
+    const embeddingNode = document.getElementById('fredki-kb-embedding');
+    const embeddingRow = document.getElementById('fredki-kb-embedding-row');
+
+    const setCreateStatus = (message, cssclass) => {
+        if (!createStatus) {
+            return;
+        }
+        createStatus.className = 'mt-2 ' + (cssclass || '');
+        createStatus.textContent = message || '';
+    };
+
+    /**
+     * Collect the FredKI login fields for a request.
+     *
+     * @returns {Object|null} Request fields, or null if the login is incomplete.
+     */
+    const loginFields = () => {
+        const username = usernameNode ? usernameNode.value.trim() : '';
+        const password = passwordNode ? passwordNode.value : '';
+        const workspace = workspaceNode && workspaceNode.value ? workspaceNode.value : 'default';
+        const usesavedNode = document.getElementById('id_fredkiusesaved');
+        const usesaved = !!(usesavedNode && usesavedNode.checked);
+        if (!usesaved && (!username || !password)) {
+            return null;
+        }
+        return {
+            sesskey: config.sesskey,
+            courseid: String(config.courseId),
+            username: username,
+            password: password,
+            usesaved: usesaved ? '1' : '0',
+            workspace: workspace,
+        };
+    };
+
+    const postForm = async(url, fields) => {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+            },
+            body: new URLSearchParams(fields),
+        });
+        const data = await response.json();
+        return {ok: response.ok, data: data};
+    };
+
+    const selectKnowledgeBase = (id, name) => {
+        if (!selectNode) {
+            return;
+        }
+        let option = Array.from(selectNode.options).find((item) => item.value === id);
+        if (!option) {
+            option = document.createElement('option');
+            option.value = id;
+            option.textContent = name;
+            selectNode.appendChild(option);
+        }
+        selectNode.value = id;
+        syncNameFromSelect();
+        renderCards();
+    };
+
+    const showCreatePanel = (create, items) => {
+        if (!createPanel || !embeddingNode || !create || !create.allowed || !(create.models || []).length) {
+            return;
+        }
+        embeddingNode.innerHTML = '';
+        create.models.forEach((model) => {
+            const option = document.createElement('option');
+            option.value = String(model.id || '');
+            option.textContent = String(model.name || model.id || '');
+            option.selected = option.value === create.defaultmodel;
+            embeddingNode.appendChild(option);
+        });
+        if (embeddingRow) {
+            embeddingRow.hidden = create.models.length < 2;
+        }
+        const exists = (items || []).some((item) => String(item.name || '') === config.newName);
+        if (createButton) {
+            createButton.disabled = exists;
+        }
+        setCreateStatus(exists ? config.strings.existing : '', exists ? 'alert alert-info' : '');
+        createPanel.hidden = false;
+    };
+
+    if (createButton) {
+        createButton.addEventListener('click', async() => {
+            const fields = loginFields();
+            if (!fields) {
+                setCreateStatus(config.strings.enterCredentials, 'alert alert-warning');
+                return;
+            }
+            fields.embeddingmodelid = embeddingNode ? embeddingNode.value : '';
+            createButton.disabled = true;
+            setCreateStatus(config.strings.creating, 'alert alert-info');
+            try {
+                const result = await postForm(config.createEndpoint, fields);
+                if (!result.ok || !result.data.success || !result.data.item) {
+                    throw new Error(result.data.error || config.strings.createError);
+                }
+                selectKnowledgeBase(String(result.data.item.id), String(result.data.item.name));
+                setCreateStatus(
+                    result.data.existing ? config.strings.existing : config.strings.created,
+                    'alert alert-success'
+                );
+            } catch (error) {
+                createButton.disabled = false;
+                setCreateStatus(error.message || config.strings.createError, 'alert alert-danger');
+            }
+        });
+    }
+
     if (selectNode) {
         selectNode.addEventListener('change', () => {
             syncNameFromSelect();
@@ -157,39 +273,23 @@ export const init = (config) => {
     renderCards();
 
     button.addEventListener('click', async() => {
-        const username = usernameNode ? usernameNode.value.trim() : '';
-        const password = passwordNode ? passwordNode.value : '';
-        const workspace = workspaceNode && workspaceNode.value ? workspaceNode.value : 'default';
-        const usesavedNode = document.getElementById('id_fredkiusesaved');
-        const usesaved = !!(usesavedNode && usesavedNode.checked);
-
-        if (!usesaved && (!username || !password)) {
+        const fields = loginFields();
+        if (!fields) {
             setStatus(config.strings.enterCredentials, 'alert alert-warning');
             return;
         }
 
         button.disabled = true;
         resetOptions();
+        if (createPanel) {
+            createPanel.hidden = true;
+        }
         setStatus(config.strings.loading, 'alert alert-info');
 
         try {
-            const response = await fetch(config.endpoint, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-                },
-                body: new URLSearchParams({
-                    sesskey: config.sesskey,
-                    courseid: String(config.courseId),
-                    username: username,
-                    password: password,
-                    usesaved: usesaved ? '1' : '0',
-                    workspace: workspace,
-                }),
-            });
-
-            const data = await response.json();
-            if (!response.ok || !data.success) {
+            const result = await postForm(config.endpoint, fields);
+            const data = result.data;
+            if (!result.ok || !data.success) {
                 throw new Error(data.error || config.strings.loadError);
             }
 
@@ -204,6 +304,7 @@ export const init = (config) => {
             });
             renderCards();
             setStatus((data.items || []).length + ' ' + config.strings.loadedSuffix, 'alert alert-success');
+            showCreatePanel(data.create, data.items);
         } catch (error) {
             setStatus(error.message || config.strings.loadError, 'alert alert-danger');
         } finally {

@@ -1,5 +1,10 @@
 # Changes
 
+## 1.3.0 (2026-12-16)
+
+- New: create a new knowledge base for the course directly in the activity settings, like in FredKI® Kursdaten. The embedding model can be chosen; the name follows the pattern "Course name ID-42_sync". New capability `mod/fredkisync:createknowledgebase` (editing teachers and managers).
+- The knowledge base is created but not connected to an agent; FredKI® administrators connect it, for example in FredKI® Commander.
+
 ## 1.2.6 (2026-11-24)
 
 - The settings show where to get a FredKI® server: hosted by lernsteine.com or self-hosted from GitHub.

@@ -10,6 +10,7 @@ Trainers upload course materials into the activity. As soon as they save, every 
 - Immediate synchronisation when the file manager is saved (new, changed and removed files).
 - Automatic background retries with increasing intervals (1, 2, 4, 8 minutes) for temporary network or service failures.
 - Each document receives a short Moodle context paragraph (course, activity, file, source URL), so agents know where the material belongs.
+- Create a new knowledge base for the course right in the activity settings (name pattern "Course name ID-42_sync", embedding model selectable; requires a current FredKI® version).
 - Status table for trainers showing the synchronisation state of every file.
 - Supported file types: PDF, DOCX, TXT, Markdown, HTML and CSV.
 - Backup and restore, Privacy API, events and activity completion on view.

@@ -163,6 +163,113 @@ class fredki_client {
     }
 
     /**
+     * Lists the embedding models available in the workspace.
+     *
+     * Older FredKI® versions do not offer this endpoint; callers treat an
+     * empty list as "creating knowledge bases is not available".
+     *
+     * @return array List of ['id' => string, 'name' => string].
+     */
+    public function list_embedding_models(): array {
+        $this->login();
+        $response = $this->request_json('GET', $this->workspace_url() . '/model?model_type=EMBEDDING');
+        $candidates = [
+            $response['data']['items'] ?? null,
+            $response['data']['list'] ?? null,
+            $response['data']['records'] ?? null,
+            $response['data'] ?? null,
+            $response['items'] ?? null,
+        ];
+        $items = [];
+        foreach ($candidates as $candidate) {
+            if (is_array($candidate)) {
+                $items = $candidate;
+                break;
+            }
+        }
+        $result = [];
+        foreach ($items as $item) {
+            if (!is_array($item) || empty($item['id'])) {
+                continue;
+            }
+            if (isset($item['model_type']) && strtoupper((string)$item['model_type']) !== 'EMBEDDING') {
+                continue;
+            }
+            if (isset($item['status']) && !in_array(strtoupper((string)$item['status']), ['SUCCESS', ''], true)) {
+                continue;
+            }
+            $result[] = [
+                'id' => (string)$item['id'],
+                'name' => (string)($item['name'] ?? $item['model_name'] ?? $item['id']),
+            ];
+        }
+        return $result;
+    }
+
+    /**
+     * Suggests the embedding model most knowledge bases already use.
+     *
+     * @param array $models Available models from list_embedding_models().
+     * @return string Model ID, or an empty string if there are no models.
+     */
+    public function suggest_embedding_model(array $models): string {
+        if (!$models) {
+            return '';
+        }
+        $available = array_column($models, 'id');
+        $counts = [];
+        try {
+            $response = $this->request_json('GET', $this->workspace_url() . '/knowledge');
+            $rows = isset($response['data']) && is_array($response['data']) ? $response['data'] : [];
+            foreach ($rows as $item) {
+                $modelid = is_array($item) ? (string)($item['embedding_model_id'] ?? '') : '';
+                if ($modelid !== '' && in_array($modelid, $available, true)) {
+                    $counts[$modelid] = ($counts[$modelid] ?? 0) + 1;
+                }
+            }
+        } catch (\Throwable $e) {
+            $this->log_debug('Knowledge list for embedding suggestion failed: ' . get_class($e));
+        }
+        if ($counts) {
+            arsort($counts);
+            return (string)array_key_first($counts);
+        }
+        return (string)$available[0];
+    }
+
+    /**
+     * Creates a new, empty knowledge base in the root folder of the workspace.
+     *
+     * @param string $name Knowledge-base name.
+     * @param string $description Description.
+     * @param string $embeddingmodelid Embedding model ID.
+     * @return array ['id' => string, 'name' => string].
+     */
+    public function create_knowledge_base(string $name, string $description, string $embeddingmodelid): array {
+        $name = trim($name);
+        if ($name === '' || $embeddingmodelid === '') {
+            throw new \moodle_exception('knowledgebasecreatefailed', 'mod_fredkisync');
+        }
+        $this->login();
+        $payload = [
+            'name' => \core_text::substr($name, 0, 150),
+            'desc' => \core_text::substr($description, 0, 256),
+            // The root folder of a workspace has the ID of the workspace.
+            'folder_id' => $this->workspace,
+            'embedding_model_id' => $embeddingmodelid,
+        ];
+        $response = $this->request_json('POST', $this->workspace_url() . '/knowledge/base', $payload);
+        $data = $response['data'] ?? null;
+        if (!is_array($data) || empty($data['id'])) {
+            throw new \moodle_exception('knowledgebasecreatefailed', 'mod_fredkisync');
+        }
+        return [
+            'id' => (string)$data['id'],
+            'name' => (string)($data['name'] ?? $payload['name']),
+        ];
+    }
+
+    /**
      * Uploads a file and lets FredKI® split it into paragraphs.
      *
      * @param string $knowledgeid Knowledge-base ID.

@@ -36,6 +36,17 @@ $capabilities = [
         'clonepermissionsfrom' => 'moodle/course:manageactivities',
     ],
 
+    'mod/fredkisync:createknowledgebase' => [
+        'riskbitmask' => RISK_CONFIG,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_COURSE,
+        'archetypes' => [
+            'editingteacher' => CAP_ALLOW,
+            'manager' => CAP_ALLOW,
+        ],
+        'clonepermissionsfrom' => 'mod/fredkisync:addinstance',
+    ],
+
     'mod/fredkisync:view' => [
         'captype' => 'read',
         'contextlevel' => CONTEXT_MODULE,

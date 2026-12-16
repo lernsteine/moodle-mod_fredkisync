@@ -25,42 +25,44 @@
 require_once(__DIR__ . '/../../config.php');
 
 use mod_fredkisync\local\ajax_helper;
-use mod_fredkisync\local\fredki_client;
 
 // The helper repeats the login, session key and capability checks for the course.
 require_login(required_param('courseid', PARAM_INT));
-ajax_helper::require_course_access();
+$context = ajax_helper::require_course_access();
 
 try {
     $courseid = required_param('courseid', PARAM_INT);
-    $username = required_param('username', PARAM_TEXT);
-    $password = required_param('password', PARAM_RAW_TRIMMED);
-    $workspace = optional_param('workspace', 'default', PARAM_ALPHANUMEXT);
-    $config = get_config('mod_fredkisync');
-
-    if (empty($config->baseurl)) {
-        throw new moodle_exception('baseurlnotconfigured', 'mod_fredkisync');
-    }
-
-    $client = new fredki_client(
-        $config->baseurl,
-        $workspace ?: 'default',
-        $username,
-        $password,
-        $config->loginpath ?? '/admin/api/user/login',
-        !empty($config->debuglog)
-    );
+    $client = ajax_helper::client_from_request();
     $items = $client->list_knowledge_bases();
 
     // Remember the list in the session, so the select element accepts the chosen value on submit.
     $SESSION->fredkisync_knowledgebases[$courseid] = [];
     foreach ($items as $item) {
-        $SESSION->fredkisync_knowledgebases[$courseid][(string)$item['id']] = (string)$item['name'];
+        ajax_helper::remember_knowledge_base($courseid, (string)$item['id'], (string)$item['name']);
+    }
+
+    // Offer "create a new knowledge base" only if the user may do so and the
+    // FredKI® server lists embedding models (newer FredKI® versions).
+    $create = ['allowed' => false, 'models' => [], 'defaultmodel' => ''];
+    if (has_capability('mod/fredkisync:createknowledgebase', $context)) {
+        try {
+            $models = $client->list_embedding_models();
+            if ($models) {
+                $create = [
+                    'allowed' => true,
+                    'models' => $models,
+                    'defaultmodel' => $client->suggest_embedding_model($models),
+                ];
+            }
+        } catch (\Throwable $exception) {
+            debugging('[mod_fredkisync] Embedding model request failed: ' . get_class($exception), DEBUG_DEVELOPER);
+        }
     }
 
     ajax_helper::send_json([
         'success' => true,
         'items' => $items,
+        'create' => $create,
         'error' => '',
     ]);
 } catch (\Throwable $exception) {

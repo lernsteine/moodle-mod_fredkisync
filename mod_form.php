@@ -133,6 +133,42 @@ class mod_fredkisync_mod_form extends moodleform_mod {
                 'fredki-kb-picker mb-3'
             ));
 
+            // Create a new knowledge base for this course. The panel stays hidden until
+            // the knowledge bases are loaded and the FredKI® server supports it.
+            $newname = '';
+            if (has_capability('mod/fredkisync:createknowledgebase', context_course::instance($this->_course->id))) {
+                $newname = \mod_fredkisync\local\knowledge_base_name::build($this->_course);
+                $mform->addElement('html', html_writer::div(
+                    html_writer::div(
+                        get_string('createknowledgebaseintro', 'mod_fredkisync') . ' ' .
+                        html_writer::tag('strong', s($newname)),
+                        'mb-2'
+                    ) .
+                    html_writer::div(
+                        html_writer::label(
+                            get_string('embeddingmodel', 'mod_fredkisync'),
+                            'fredki-kb-embedding',
+                            true,
+                            ['class' => 'me-2']
+                        ) .
+                        html_writer::select([], 'fredki-kb-embedding', '', false, [
+                            'id' => 'fredki-kb-embedding',
+                            'class' => 'custom-select form-select w-auto d-inline-block',
+                        ]),
+                        'mb-2',
+                        ['id' => 'fredki-kb-embedding-row']
+                    ) .
+                    html_writer::tag('button', get_string('createknowledgebase', 'mod_fredkisync'), [
+                        'type' => 'button',
+                        'class' => 'btn btn-secondary',
+                        'id' => 'fredki-kb-create',
+                    ]) .
+                    html_writer::div('', 'mt-2', ['id' => 'fredki-kb-create-status']),
+                    'fredki-kb-create mb-3 p-3 border rounded',
+                    ['id' => 'fredki-kb-create-panel', 'hidden' => 'hidden']
+                ));
+            }
+
             $PAGE->requires->js_call_amd('mod_fredkisync/knowledgebases', 'init', [[
                 'buttonId' => $buttonid,
                 'statusId' => $statusid,
@@ -141,6 +177,8 @@ class mod_fredkisync_mod_form extends moodleform_mod {
                 'passwordId' => 'id_fredkipassword',
                 'workspaceId' => 'id_workspace',
                 'endpoint' => (new moodle_url('/mod/fredkisync/knowledgebases.php'))->out(false),
+                'createEndpoint' => (new moodle_url('/mod/fredkisync/createknowledgebase.php'))->out(false),
+                'newName' => $newname,
                 'sesskey' => sesskey(),
                 'courseId' => (int)$this->_course->id,
                 'strings' => [
@@ -154,6 +192,10 @@ class mod_fredkisync_mod_form extends moodleform_mod {
                     'loading' => get_string('loadingknowledgebases', 'mod_fredkisync'),
                     'loadError' => get_string('knowledgebasesloadfailed', 'mod_fredkisync'),
                     'loadedSuffix' => get_string('knowledgebasesloaded', 'mod_fredkisync'),
+                    'creating' => get_string('knowledgebasecreating', 'mod_fredkisync'),
+                    'created' => get_string('knowledgebasecreated', 'mod_fredkisync'),
+                    'existing' => get_string('knowledgebaseexisting', 'mod_fredkisync'),
+                    'createError' => get_string('knowledgebasecreatefailed', 'mod_fredkisync'),
                 ],
             ]]);
         }

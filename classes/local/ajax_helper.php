@@ -50,6 +50,44 @@ final class ajax_helper {
     }
 
     /**
+     * Builds a FredKI® client from the login fields of the request.
+     *
+     * @return fredki_client
+     */
+    public static function client_from_request(): fredki_client {
+        $username = required_param('username', PARAM_TEXT);
+        $password = required_param('password', PARAM_RAW_TRIMMED);
+        $workspace = optional_param('workspace', 'default', PARAM_ALPHANUMEXT);
+        $config = get_config('mod_fredkisync');
+        if (empty($config->baseurl)) {
+            throw new \moodle_exception('baseurlnotconfigured', 'mod_fredkisync');
+        }
+        return new fredki_client(
+            $config->baseurl,
+            $workspace ?: 'default',
+            $username,
+            $password,
+            $config->loginpath ?? '/admin/api/user/login',
+            !empty($config->debuglog)
+        );
+    }
+
+    /**
+     * Remembers a knowledge base in the session, so the form accepts it on submit.
+     *
+     * @param int $courseid Course ID.
+     * @param string $id Knowledge-base ID.
+     * @param string $name Knowledge-base name.
+     */
+    public static function remember_knowledge_base(int $courseid, string $id, string $name): void {
+        global $SESSION;
+        if (!isset($SESSION->fredkisync_knowledgebases[$courseid])) {
+            $SESSION->fredkisync_knowledgebases[$courseid] = [];
+        }
+        $SESSION->fredkisync_knowledgebases[$courseid][$id] = $name;
+    }
+
+    /**
      * Sends a JSON response and stops script execution.
      *
      * @param array $payload Response data.
